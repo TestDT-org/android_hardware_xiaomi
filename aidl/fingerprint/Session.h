@@ -7,6 +7,8 @@
 #pragma once
 #define LOG_TAG "android.hardware.biometrics.fingerprint-service.xiaomi"
 
+#include <atomic>
+
 #include <aidl/android/hardware/biometrics/fingerprint/BnSession.h>
 #include <aidl/android/hardware/biometrics/fingerprint/ISessionCallback.h>
 #include <android/log.h>
@@ -72,7 +74,8 @@ class Session : public BnSession {
   private:
     fingerprint_device_t* mDevice;
     LockoutTracker mLockoutTracker;
-    bool mClosed = false;
+    std::atomic<bool> mClosed = false;
+    bool markClosed();
 
     // static ndk::ScopedAStatus ErrorFilter(int32_t error);
     static Error VendorErrorFilter(int32_t error, int32_t* vendorCode);

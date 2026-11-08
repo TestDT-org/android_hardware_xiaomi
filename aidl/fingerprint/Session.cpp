@@ -243,10 +243,18 @@ ndk::ScopedAStatus Session::cancel() {
     return ndk::ScopedAStatus::fromServiceSpecificError(ret);
 }
 
-ndk::ScopedAStatus Session::close() {
-    mClosed = true;
-    mCb->onSessionClosed();
+bool Session::markClosed() {
+    if (mClosed.exchange(true)) {
+        return false;
+    }
     AIBinder_DeathRecipient_delete(mDeathRecipient);
+    return true;
+}
+
+ndk::ScopedAStatus Session::close() {
+    if (markClosed()) {
+        mCb->onSessionClosed();
+    }
     return ndk::ScopedAStatus::ok();
 }
 
@@ -255,7 +263,7 @@ binder_status_t Session::linkToDeath(AIBinder* binder) {
 }
 
 bool Session::isClosed() {
-    return mClosed;
+    return mClosed.load();
 }
 
 // Translate from errors returned by traditional HAL (see fingerprint.h) to
@@ -367,6 +375,10 @@ void Session::notify(const fingerprint_msg_t* msg) {
             int32_t vendorCode = 0;
             Error result = VendorErrorFilter(msg->data.error, &vendorCode);
             ALOGD("onError(%hhd, %d)", result, vendorCode);
+            if (result == Error::HW_UNAVAILABLE) {
+                // The framework discards this session before attempting recovery.
+                markClosed();
+            }
             mCb->onError(result, vendorCode);
         } break;
         case FINGERPRINT_ACQUIRED: {
